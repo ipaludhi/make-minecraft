@@ -1,90 +1,45 @@
-// Boot and the one loop: input is read every frame, the game advances in fixed 1/60 s steps and the
-// renderer paints what is there. Title, play, paused, won and lost screens.
+// Entry point: read ?seed= and ?shot=, build the game, and stage a scene if asked.
+// Everything below is static files: no network request, no build step, no worker.
 //
-// ?seed=N fixes the world. ?shot=start|play|end (with &seed=N) stages that scene instead of running
-// the loop, paints it twice and sets window.__shotReady for a screenshot.
-import { BEST_KEY, STEP, VIEW } from './config.js';
-import { createRandom } from './random.js';
-import { createGame, MODE_LOST, MODE_PAUSED, MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
-import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
-import { createRenderer } from './render.js';
-import { stageShot } from './shots.js';
+// A page-error trace is kept on window.__consoleErrors so a headless play-test can
+// assert a clean run without opening devtools, and window.__shotReady is only
+// raised once a frame has really been drawn.
 
-const MAX_FRAME = 0.25;
+import { Game } from './game.js';
+import { applyShotScene } from './shots.js';
+
+window.__consoleErrors = [];
+window.addEventListener('error', (event) => {
+  window.__consoleErrors.push(String(event.message || event.error || 'error'));
+});
+window.addEventListener('unhandledrejection', (event) => {
+  window.__consoleErrors.push(`unhandled rejection: ${String(event.reason)}`);
+});
+
 const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
-const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
+const seed = Number.parseInt(params.get('seed') ?? '1', 10) || 1;
+const canvas = document.getElementById('scene');
 
-const canvas = document.getElementById('game');
-const game = createGame(createRandom(seed));
-const renderer = createRenderer(canvas);
-
-function readBest() {
-  try {
-    return Number.parseInt(window.localStorage.getItem(BEST_KEY) ?? '0', 10) || 0;
-  } catch {
-    return 0;
-  }
+function markReady() {
+  if (window.__shotReady) return;
+  window.__shotReady = true;
+  document.documentElement.classList.add('shot-ready');
 }
 
-function runShot(name) {
-  const best = stageShot(name, game);
-  const mouse = { x: VIEW.width / 2 + 40, y: VIEW.height / 2 + 30 };
-  let painted = 0;
-  function paint() {
-    renderer.draw(game, mouse, best);
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
+try {
+  const game = new Game(canvas, seed);
+  window.__sightrot = game;
+
+  const shot = params.get('shot');
+  if (shot) {
+    applyShotScene(game, shot);
+  } else {
+    // Ready after the first frame has actually been drawn, not merely queued.
+    requestAnimationFrame(() => requestAnimationFrame(markReady));
   }
-  requestAnimationFrame(paint);
+} catch (error) {
+  window.__consoleErrors.push(String(error && error.stack || error));
+  const lede = document.querySelector('#title .lede');
+  if (lede) lede.textContent = 'This browser could not start the ruin (WebGL unavailable).';
+  markReady();
 }
-
-function runGame() {
-  const input = createInput(canvas, VIEW);
-  let best = readBest();
-  let accumulator = 0;
-  let last = performance.now();
-
-  function finish() {
-    if (game.run.mode === MODE_WON && (best === 0 || game.run.time < best)) {
-      best = Math.floor(game.run.time);
-      try {
-        window.localStorage.setItem(BEST_KEY, String(best));
-      } catch {
-        // Storage can be off: the best time then lasts this visit only.
-      }
-    }
-  }
-
-  function frame(now) {
-    requestAnimationFrame(frame);
-    accumulator += Math.min((now - last) / 1000, MAX_FRAME);
-    last = now;
-    const actions = input.takeActions();
-    const { run } = game;
-    if (actions & ACTION_CONFIRM && (run.mode === MODE_TITLE || run.mode === MODE_WON || run.mode === MODE_LOST)) {
-      game.reset();
-      run.mode = MODE_PLAY;
-      input.takeClicks();
-    } else if (actions & ACTION_PAUSE && run.mode === MODE_PLAY) run.mode = MODE_PAUSED;
-    else if (actions & (ACTION_PAUSE | ACTION_CONFIRM) && run.mode === MODE_PAUSED) run.mode = MODE_PLAY;
-    while (accumulator >= STEP) {
-      const clicks = input.takeClicks();
-      const before = run.mode;
-      game.step(STEP, { move: input.move(), jump: input.jump(), slot: input.takeSlot(), dig: clicks.dig, place: clicks.place, mouse: input.mouse });
-      if (before === MODE_PLAY && run.mode !== MODE_PLAY && run.mode !== MODE_PAUSED) finish();
-      accumulator -= STEP;
-    }
-    renderer.draw(game, input.mouse, best);
-  }
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && game.run.mode === MODE_PLAY) game.run.mode = MODE_PAUSED;
-  });
-  requestAnimationFrame(frame);
-}
-
-if (shot) runShot(shot);
-else runGame();

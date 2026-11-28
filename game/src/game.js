@@ -1,83 +1,306 @@
-// The rules of a run: the world and the digger, the blocks carried, the gems dug, the clock, and
-// how a run ends (every gem dug, or the digger in lava). One step advances the twist's falling
-// blocks, the body, and the dig or place the mouse asked for.
-import { AIR, BLOCKS, DIRT, GEM, GEMS, HOTBAR, SAND, STONE, TILE, VIEW } from './config.js';
-import { createWorld } from './world.js';
-import { createPlayer } from './player.js';
+// Game states, the frame loop, and the consequences of the twist: relics, vigil,
+// the altar, and the alarm the HUD sounds when the ruin starts to slip.
+//
+// The loop owns four things the modules must not: when the world is paused, which
+// structure the keeper is warned about, what a collapse does to the keeper, and
+// when a run has been won or lost.
 
-export const MODE_TITLE = 'title';
-export const MODE_PLAY = 'play';
-export const MODE_PAUSED = 'paused';
-export const MODE_WON = 'won';
-export const MODE_LOST = 'lost';
+import { PLAYER, RELICS_TO_WIN, ROT } from './config.js';
+import { createWorld, BLOCK } from './world.js';
+import { Player } from './player.js';
+import { RotSystem } from './rot.js';
+import { Renderer } from './render.js';
+import { Input } from './input.js';
+import { Hud } from './hud.js';
+import { makeRng } from './random.js';
 
-export function createGame(random) {
-  const world = createWorld(random);
-  const player = createPlayer(world);
-  const run = { mode: MODE_TITLE, time: 0, gems: 0, slot: 0, carried: { [DIRT]: 8, [SAND]: 4, [STONE]: 0 }, dug: 0, placed: 0, message: '' };
-  const camera = { x: 0, y: 0 };
+export class Game {
+  constructor(canvas, seed = 1) {
+    this.canvas = canvas;
+    this.seed = seed;
+    this.world = createWorld(seed);
+    this.player = new Player(this.world);
+    this.input = new Input(canvas);
+    this.hud = new Hud();
+    this.renderer = new Renderer(canvas, this.world, this.player);
+    this.rot = new RotSystem(this.world, this.renderer.camera);
+    this.rng = makeRng(seed ^ 0x51ed270b);
 
-  function reset() {
-    world.generate();
-    player.spawn(Math.floor(world.width / 2));
-    Object.assign(run, { time: 0, gems: 0, slot: 0, carried: { [DIRT]: 8, [SAND]: 4, [STONE]: 0 }, dug: 0, placed: 0, message: '' });
-    follow(1);
+    this.state = 'title';
+    this.time = 0;
+    this.relicCount = 0;
+    this.warning = '';
+    this.spawnAccum = 0;
+    this.last = 0;
+
+    this.rot.onStage = (block) => {
+      this.renderer.markDirty();
+      if (block.stage === 2) {
+        this.renderer.spawnSpore(block.x, block.y + 0.35, block.z);
+      } else if (block.stage === 3) {
+        for (let i = 0; i < 3; i++) this.renderer.spawnSpore(block.x, block.y + 0.2, block.z, 0.6);
+      }
+    };
+    this.rot.onCollapse = (block) => {
+      this.renderer.markDirty();
+      this.renderer.spawnDebris(block, 14, 1);
+      for (let i = 0; i < 8; i++) this.renderer.spawnSpore(block.x, block.y, block.z, 1.2);
+      // Being under the rubble is a real cost: stay out of a falling wall.
+      const dx = block.x - this.player.pos.x;
+      const dz = block.z - this.player.pos.z;
+      const dy = block.y - (this.player.pos.y + 0.9);
+      if (dx * dx + dz * dz < 3.2 && Math.abs(dy) < 1.7) this.hurt('falling rubble');
+    };
+
+    this.input.onMine = () => this.mine();
+    this.input.onPlace = () => this.place();
+    this.input.onLockChange = (locked) => {
+      if (this.state === 'playing' && !locked) this.pause();
+      else if (this.state === 'paused' && locked) this.resume();
+    };
+
+    document.getElementById('start').addEventListener('click', () => this.startRun());
+    document.getElementById('win-again').addEventListener('click', () => this.startRun());
+    document.getElementById('lose-again').addEventListener('click', () => this.startRun());
+    document.getElementById('pause-resume').addEventListener('click', () => this.resume());
+    this.canvas.addEventListener('click', () => {
+      if (this.state === 'paused') this.resume();
+      else if (this.state === 'playing' && !this.input.locked) this.input.requestLock();
+    });
+    window.addEventListener('keydown', (event) => {
+      if (event.code === 'KeyR' && (this.state === 'won' || this.state === 'lost')) this.startRun();
+    });
+    window.addEventListener('resize', () => this.resize());
+
+    this.resize();
+    this.poseTitleCamera();
+    this.hud.showScreen('title');
+    this.hud.setPlayer(this.world.spawn.x, this.world.spawn.z);
+    requestAnimationFrame((t) => this.frame(t));
   }
 
-  /** Ease the camera toward the digger, kept inside the world. */
-  function follow(rate) {
-    const b = player.body;
-    const tx = (b.x + 0.4) * TILE - VIEW.width / 2;
-    const ty = (b.y + 0.8) * TILE - VIEW.height / 2;
-    camera.x += (tx - camera.x) * rate;
-    camera.y += (ty - camera.y) * rate;
-    camera.x = Math.max(0, Math.min(world.width * TILE - VIEW.width, camera.x));
-    camera.y = Math.max(0, Math.min(world.height * TILE - VIEW.height, camera.y));
+  resize() {
+    this.renderer.resize(window.innerWidth, window.innerHeight);
   }
 
-  /** The cell under a point of the screen. */
-  function cellAt(px, py) {
-    return { x: Math.floor((px + camera.x) / TILE), y: Math.floor((py + camera.y) / TILE) };
+  poseTitleCamera() {
+    const camera = this.renderer.camera;
+    camera.position.set(10.6, 3.1, 13.2);
+    camera.rotation.order = 'YXZ';
+    camera.lookAt(-1.5, 4.4, -12);
   }
 
-  function digAt(cx, cy) {
-    if (!player.reaches(cx, cy)) return false;
-    const id = world.dig(cx, cy);
-    if (id === AIR) return false;
-    run.dug += 1;
-    if (id === GEM) {
-      run.gems += 1;
-      run.message = run.gems === GEMS ? 'Last gem!' : `Gem ${run.gems} of ${GEMS}`;
-      if (run.gems === GEMS) run.mode = MODE_WON;
-    } else if (id in run.carried) run.carried[id] += 1;
-    return true;
+  syncCamera() {
+    const camera = this.renderer.camera;
+    camera.position.set(
+      this.player.pos.x,
+      this.player.eyeY + PLAYER.eye + this.player.bob,
+      this.player.pos.z,
+    );
+    camera.rotation.set(this.player.pitch, this.player.yaw, 0, 'YXZ');
   }
 
-  function placeAt(cx, cy) {
-    const id = HOTBAR[run.slot];
-    if (run.carried[id] <= 0 || !player.reaches(cx, cy) || player.overlaps(cx, cy)) return false;
-    if (!world.place(cx, cy, id)) return false;
-    run.carried[id] -= 1;
-    run.placed += 1;
-    return true;
+  startRun() {
+    this.resetWorld();
+    this.state = 'playing';
+    this.time = 0;
+    this.relicCount = 0;
+    this.warning = '';
+    this.input.reset();
+    this.input.enabled = true;
+    this.hud.showScreen('play');
+    this.hud.setPaused(false);
+    this.input.requestLock();
   }
 
-  /** One step of play. */
-  function step(dt, controls) {
-    if (run.mode !== MODE_PLAY) return;
-    run.time += dt;
-    world.settle(dt);
-    if (player.update(dt, controls.move, controls.jump)) {
-      run.mode = MODE_LOST;
-      run.message = 'Burned in the lava';
+  resetWorld() {
+    this.world.reset();
+    this.rot.reset();
+    this.player.hearts = PLAYER.hearts;
+    this.player.checkpoint = 0;
+    this.player.respawn(false);
+    this.player.invuln = 1.4;
+    this.renderer.reset();
+    this.hud.setPlayer(this.world.spawn.x, this.world.spawn.z);
+  }
+
+  frame(now) {
+    const seconds = now / 1000;
+    const dt = Math.min(0.05, this.last === 0 ? 0.016 : seconds - this.last);
+    this.last = seconds;
+
+    if (this.state === 'playing') {
+      this.time += dt;
+      this.player.update(dt, this.input);
+      this.syncCamera();
+      this.rot.update(dt);
+      this.collectRelics();
+      this.checkAltar();
+      this.emitSpores(dt);
+      this.updateWarning();
+      this.renderer.setTarget(this.player.pick()?.block ?? null);
+      this.hud.setPlayer(this.player.pos.x, this.player.pos.z);
+      this.hud.tick(dt);
+      this.hud.update({
+        relics: this.relicCount,
+        hearts: this.player.hearts,
+        sight: this.rot.summary,
+        yaw: this.player.yaw,
+        warning: this.warning,
+      });
+    } else if (this.state === 'title') {
+      const camera = this.renderer.camera;
+      camera.position.x = 10.6 + Math.sin(seconds * 0.11) * 0.55;
+      camera.position.y = 3.1 + Math.sin(seconds * 0.08) * 0.16;
+      camera.lookAt(-1.5, 4.3, -12);
+    } else {
+      this.hud.tick(dt);
     }
-    if (controls.slot >= 0) run.slot = controls.slot;
-    const cell = cellAt(controls.mouse.x, controls.mouse.y);
-    if (controls.dig) digAt(cell.x, cell.y);
-    if (controls.place) placeAt(cell.x, cell.y);
-    follow(0.12);
+
+    this.renderer.update(dt);
+    this.renderer.render();
+    requestAnimationFrame((t) => this.frame(t));
   }
 
-  reset();
-  return { world, player, run, camera, reset, step, follow, cellAt, digAt, placeAt, blockName: (id) => BLOCKS[id].name };
+  pause() {
+    if (this.state !== 'playing') return;
+    this.state = 'paused';
+    this.rot.frozen = true;
+    this.input.reset();
+    this.renderer.setTarget(null);
+    this.hud.setPaused(true);
+  }
+
+  resume() {
+    if (this.state !== 'paused') return;
+    this.state = 'playing';
+    this.rot.frozen = false;
+    this.hud.setPaused(false);
+    this.input.requestLock();
+  }
+
+  collectRelics() {
+    const centerY = this.player.pos.y + 0.95;
+    for (const relic of this.world.relics) {
+      if (relic.collected) continue;
+      const dx = relic.x - this.player.pos.x;
+      const dy = relic.y - centerY;
+      const dz = relic.z - this.player.pos.z;
+      if (dx * dx + dy * dy + dz * dz < 2.6) {
+        relic.collected = true;
+        this.relicCount++;
+        this.renderer.hideRelic(relic.id);
+        for (let i = 0; i < 18; i++) this.renderer.spawnSpore(relic.x, relic.y, relic.z, 1.4);
+        this.renderer.setAltarProgress(this.relicCount);
+        this.hud.flash('good');
+        this.hud.toast(`RELIC ${String(this.relicCount).padStart(2, '0')} / ${RELICS_TO_WIN} RECOVERED`, 'good');
+        if (this.relicCount === RELICS_TO_WIN) {
+          this.hud.toast('THE ALTAR REMEMBERS — CARRY THEM TO THE CROWN', 'good', 4);
+        }
+      }
+    }
+  }
+
+  checkAltar() {
+    if (this.relicCount < RELICS_TO_WIN) return;
+    const dx = this.world.altar.x - this.player.pos.x;
+    const dz = this.world.altar.z - this.player.pos.z;
+    if (dx * dx + dz * dz < 8) {
+      this.state = 'won';
+      this.input.enabled = false;
+      this.input.releaseLock();
+      this.renderer.setTarget(null);
+      this.renderer.setAltarProgress(RELICS_TO_WIN);
+      for (let i = 0; i < 60; i++) {
+        this.renderer.spawnSpore((this.rng.next() - 0.5) * 4, 1 + this.rng.next() * 6, -56 + (this.rng.next() - 0.5) * 4, 1.6);
+      }
+      this.hud.flash('good');
+      this.hud.showWin(this.time, this.relicCount, this.player.hearts, this.rot.summary);
+    }
+  }
+
+  emitSpores(dt) {
+    this.spawnAccum += dt * ROT.sporeRate;
+    while (this.spawnAccum >= 1) {
+      this.spawnAccum -= 1;
+      const soft = this.rot.soft;
+      if (soft.length === 0) break;
+      const block = soft[Math.floor(this.rng.next() * soft.length)];
+      if (block && block.solid && !block.seen && block.stage > 0) {
+        this.renderer.spawnSpore(block.x, block.y, block.z, block.stage * 0.4);
+      }
+    }
+  }
+
+  updateWarning() {
+    const summary = this.rot.summary;
+    if (summary.crumbling > 0) {
+      this.warning = `${(summary.groupName || 'THE RUIN').toUpperCase()} IS GIVING WAY — LOOK AT IT`;
+    } else if (summary.groupName && summary.integrity < 0.82) {
+      this.warning = `${summary.groupName.toUpperCase()} IS ROTTING OUT OF SIGHT`;
+    } else if (summary.decaying > ROT.warnDecaying
+      && summary.threat && summary.threat.distance < ROT.warnDistance) {
+      this.warning = 'STONE IS SOFTENING CLOSE BY — TURN AROUND';
+    } else {
+      this.warning = '';
+    }
+  }
+
+  hurt(reason) {
+    if (this.state !== 'playing') return;
+    const result = this.player.damage(reason);
+    if (result === 'safe') return;
+    this.renderer.setTarget(null);
+    this.hud.flash('hit');
+    if (result === 'dead') {
+      this.state = 'lost';
+      this.input.enabled = false;
+      this.input.releaseLock();
+      this.hud.showLose(this.time, this.relicCount, `The ${reason} took the last vigil.`);
+      return;
+    }
+    const point = this.world.checkpoints[this.player.checkpoint];
+    this.hud.toast(`-1 VIGIL · ${reason.toUpperCase()} · BACK AT ${point.label.toUpperCase()}`, 'bad', 2.4);
+    this.syncCamera();
+  }
+
+  mine() {
+    if (this.state !== 'playing') return;
+    const hit = this.player.pick();
+    if (!hit) return;
+    if (hit.block.sturdy) {
+      this.hud.toast('THAT STONE IS LOAD-BEARING', 'bad', 1.4);
+      return;
+    }
+    // Mining is not a free shortcut: the block still falls, and its dust still
+    // drifts. Only the decay clock is skipped.
+    this.rot.collapse(hit.block);
+  }
+
+  place() {
+    if (this.state !== 'playing') return;
+    const hit = this.player.pick();
+    if (!hit || !hit.normal) return;
+    const x = hit.block.x + hit.normal.x;
+    const y = hit.block.y + hit.normal.y;
+    const z = hit.block.z + hit.normal.z;
+    if (this.world.grid.has(`${x}|${y}|${z}`)) return;
+    // Never brick yourself in through your own feet.
+    const dx = x - this.player.pos.x;
+    const dz = z - this.player.pos.z;
+    if (dx * dx + dz * dz < 0.26 && y > this.player.pos.y - 0.1 && y < this.player.pos.y + PLAYER.height) return;
+    this.world.addBlock(x, y, z, BLOCK.SOFT, null, false);
+    this.renderer.markDirty();
+    this.renderer.spawnSpore(x, y + 0.4, z, 0.5);
+  }
+
+  // The ?shot= scenes call this: stop the simulation, keep the visuals alive.
+  enterShotMode() {
+    this.state = 'shot';
+    this.input.enabled = false;
+    this.input.releaseLock();
+    this.rot.frozen = true;
+    this.hud.setPaused(false);
+    this.renderer.setTarget(null);
+  }
 }

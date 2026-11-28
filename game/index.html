@@ -3,14 +3,119 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pocket Quarry</title>
-<style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #11141b; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; touch-action: none; }
-</style>
+<meta name="color-scheme" content="dark">
+<meta name="description" content="SIGHTROT — a first-person voxel ruin where stone holds only while you can see it.">
+<title>SIGHTROT — the ruin holds only while you watch</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2310171a'/%3E%3Cpath d='M4 17 Q16 6 28 17 Q16 27 4 17Z' fill='none' stroke='%239ada63' stroke-width='2'/%3E%3Ccircle cx='16' cy='17' r='4' fill='%239ada63'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
-<canvas id="game" aria-label="Pocket Quarry: dig through the block ground, place blocks and bring up six gems"></canvas>
+<div id="app">
+  <canvas id="scene" aria-label="SIGHTROT: a first-person stone ruin where blocks you cannot see decay and collapse"></canvas>
+  <div id="vignette"></div>
+
+  <div id="hud" class="hud is-hidden">
+    <div class="hud-corner hud-left">
+      <section class="panel relic-panel">
+        <div class="panel-label">RELICS RECOVERED</div>
+        <div class="relic-line"><span id="relic-count">00</span><span class="relic-total">/ 12</span></div>
+        <div id="relic-pips" class="pips"></div>
+      </section>
+      <section class="panel heart-panel">
+        <div class="panel-label">VIGIL</div>
+        <div id="hearts" class="hearts"></div>
+      </section>
+      <section class="panel share-panel">
+        <div class="panel-label">STANDING STONE</div>
+        <div class="share-line"><span id="sight-share">100%</span><span class="share-note">NEAR THE KEEPER</span></div>
+        <div class="track share-track"><i id="share-bar" style="width:100%"></i></div>
+      </section>
+    </div>
+
+    <div class="hud-corner hud-right">
+      <section id="sight" class="panel sight-panel">
+        <div class="sight-head"><span class="eye-glyph"></span><span>SIGHT</span></div>
+        <div class="sight-body">
+          <div class="sight-number"><span id="sight-count">0</span></div>
+          <div class="sight-caption">BLOCKS<br>DECAYING<br>UNSEEN</div>
+        </div>
+        <div class="compass">
+          <div class="compass-ring"></div>
+          <div id="sight-arrow" class="sight-arrow"></div>
+          <span class="compass-note">NEAREST</span>
+        </div>
+        <div id="sight-state" class="sight-state">STABLE</div>
+        <div class="threat-line">
+          <span id="threat-name">NO STRUCTURE AT RISK</span>
+          <span id="threat-pct">100%</span>
+        </div>
+        <div class="track threat-track"><i id="threat-bar" style="width:100%"></i></div>
+      </section>
+    </div>
+
+    <div id="warning" class="warning" aria-live="polite"></div>
+    <div id="toast" class="toast"></div>
+    <div class="reticle"><span></span></div>
+    <div class="controls">WASD MOVE · SHIFT RUN · SPACE JUMP · LMB MINE · RMB PLACE · ESC PAUSE</div>
+
+    <div id="pause" class="pause is-hidden">
+      <div class="pause-card">
+        <div class="kicker">THE RUIN IS WAITING</div>
+        <h2>THE WATCH HOLDS</h2>
+        <p>Nothing rots while you are away from the ruin — but the back of your head is not looking.</p>
+        <button id="pause-resume" class="cta" type="button">KEEP WATCHING</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="title" class="screen">
+    <div class="title-inner">
+      <div class="kicker">THE CITY DOES NOT FALL. IT IS FORGOTTEN.</div>
+      <h1>SIGHT<span>ROT</span></h1>
+      <p class="lede">Stone stays whole only while it is in your sight.<br>Everything behind you is already turning.</p>
+      <div class="title-cols">
+        <div>
+          <h2>THE WATCH</h2>
+          <p>Every block you can see is solid. Every block you cannot see rots through three stages — then falls as debris, permanently.</p>
+        </div>
+        <div>
+          <h2>THE ERRAND</h2>
+          <p>Recover <b>12 relics</b> from the plaza, the colonnade, the hall of echoes, the broken span and the sunken court. Carry them to the altar at the crown.</p>
+        </div>
+        <div>
+          <h2>THE COST</h2>
+          <p>Three vigil. The ravine and falling rubble take one each. Look back often: the bridge you just crossed is not being watched.</p>
+        </div>
+      </div>
+      <button id="start" class="cta" type="button">BEGIN THE WATCH</button>
+      <div class="keys">WASD · SHIFT RUN · SPACE JUMP · MOUSE LOOK · LMB MINE · RMB PLACE</div>
+    </div>
+  </div>
+
+  <div id="win" class="screen win is-hidden">
+    <div class="title-inner">
+      <div class="kicker">THE ALTAR REMEMBERS</div>
+      <h1>SIGHT<span>KEPT</span></h1>
+      <p class="lede">Twelve relics set into the altar. The tower stands because you watched it stand.</p>
+      <div id="win-stats" class="stats"></div>
+      <button id="win-again" class="cta" type="button">WATCH AGAIN</button>
+    </div>
+  </div>
+
+  <div id="lose" class="screen lose is-hidden">
+    <div class="title-inner">
+      <div class="kicker">THE RUIN OUTLIVED YOU</div>
+      <h1>UN<span>SEEN</span></h1>
+      <p id="lose-reason" class="lede">The ravine took the last vigil.</p>
+      <div id="lose-stats" class="stats"></div>
+      <button id="lose-again" class="cta" type="button">TRY THE WATCH AGAIN</button>
+    </div>
+  </div>
+
+  <div id="flash"></div>
+</div>
+
+<script src="./vendor/three.min.js"></script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>
