@@ -83,6 +83,11 @@ html, body {
 .heart svg { width: 100%; height: 100%; display: block; }
 .heart.empty { opacity: 0.22; filter: grayscale(1); }
 
+/* sightmeter.js owns the standing-stone reading at play: the big ring at the top
+   of the screen. Keeping the corner card visible too split the eye and let the
+   two numbers disagree for a frame, so it stays in the markup for the screens. */
+.share-panel { display: none; }
+
 .share-panel { min-width: 206px; }
 .share-line { display: flex; align-items: baseline; gap: 7px; }
 #sight-share {
@@ -182,7 +187,8 @@ html, body {
 .threat-track { margin-top: 5px; }
 
 .warning {
-  position: absolute; top: 88px; left: 50%; transform: translateX(-50%);
+  /* Below the SIGHT meter, not behind it: the meter owns y=14..~150 now. */
+  position: absolute; top: 220px; left: 50%; transform: translateX(-50%);
   font-family: ui-monospace, Consolas, monospace; font-size: 11px; letter-spacing: 0.2em;
   color: var(--amber); text-shadow: 0 2px 12px rgba(0,0,0,0.7);
   opacity: 0; transition: opacity 0.3s ease; text-align: center; white-space: nowrap;

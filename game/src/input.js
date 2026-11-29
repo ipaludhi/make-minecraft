@@ -3,6 +3,10 @@
 // Keys are always remembered, so releasing the mouse mid-stride cannot leave a
 // movement key stuck down; only a running game reads them. Pointer lock is
 // requested by the game when a run starts, and losing it pauses the run.
+//
+// The shot scenes disable the whole input layer, but never clear the look delta:
+// a screenshot must be able to pose the camera and leave it posed, with no stray
+// key or mouse event drifting the frame between the pose and the capture.
 
 const MOVE_KEYS = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 

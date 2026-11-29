@@ -9,6 +9,13 @@ import { Game } from './game.js';
 import { applyShotScene } from './shots.js';
 
 window.__consoleErrors = [];
+// Console errors count too, not just thrown page errors: three.js warns through
+// console.error in some WebGL paths, and a headless play-test should see those.
+const nativeError = console.error.bind(console);
+console.error = (...args) => {
+  window.__consoleErrors.push(args.map((arg) => String(arg)).join(' '));
+  nativeError(...args);
+};
 window.addEventListener('error', (event) => {
   window.__consoleErrors.push(String(event.message || event.error || 'error'));
 });

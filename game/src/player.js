@@ -3,6 +3,10 @@
 // block grid, so a missing plank is a real hole in the path and a rotten pillar
 // really is gone. Picking uses a voxel walk rather than samples, so the reticle
 // names exactly the block under it.
+//
+// The keeper now wakes inside the Beggar Ring (arena.js), a couple of paces from
+// a pier that is already collapsing, so the spawn point is unchanged but the
+// first steps have stone on every side until the north passage is reached.
 
 import { PLAYER } from './config.js';
 

@@ -275,8 +275,11 @@ export class Renderer {
         metalness: 0.02,
       });
       if (def.stage >= 2) {
-        material.emissive = lit(def.stage === 3 ? 0x24320f : 0x1a2410);
-        material.emissiveIntensity = def.stage === 3 ? 0.65 : 0.28;
+        // Kept deliberately hot: rotfx.js breathes this every frame, and at 0.65
+        // the stage-three stone read as merely shaded in a still. The base is
+        // only the floor; the pulse lives in the effects layer.
+        material.emissive = lit(def.stage === 3 ? 0x35501a : 0x1a2410);
+        material.emissiveIntensity = def.stage === 3 ? 1.0 : 0.36;
       }
       const mesh = new T.InstancedMesh(this.geometry, material, capacity);
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);

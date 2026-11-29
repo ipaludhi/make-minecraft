@@ -8,7 +8,10 @@
 //   brick  — every wall, pier, capital and lintel: it rots while unseen.
 //
 // The world also keeps the snapshot a restart needs, so a run can be replayed
-// without rebuilding the scene or its meshes.
+// without rebuilding the scene or its meshes. The opening arena (arena.js) is
+// built on top of this and folded into that snapshot by captureBaseline before
+// the first run, so a restart restores the Beggar Ring's staged rot rather than
+// truncating it away.
 
 import { hash3 } from './random.js';
 
@@ -273,8 +276,17 @@ export function createWorld(seed = 1) {
     { x: 0, y: 0.5, z: -45, label: 'the sunken court' },
   ];
 
-  const initialCount = blocks.length;
-  const snapshot = blocks.map((block) => ({ solid: block.solid, stage: block.stage, decay: block.decay }));
+  let initialCount = blocks.length;
+  let snapshot = blocks.map((block) => ({ solid: block.solid, stage: block.stage, decay: block.decay }));
+
+  // Anything built onto the ruin after createWorld (the opening rot arena) is
+  // folded into the baseline before the first run, so a restart restores that
+  // scene too instead of truncating it away. Called by the game after arena.js
+  // has dressed the spawn.
+  function captureBaseline() {
+    initialCount = blocks.length;
+    snapshot = blocks.map((block) => ({ solid: block.solid, stage: block.stage, decay: block.decay }));
+  }
 
   const world = {
     seed,
@@ -286,7 +298,9 @@ export function createWorld(seed = 1) {
     checkpoints,
     keyOf,
     addBlock,
+    captureBaseline,
     initialCount,
+    arena: null,
     altar: { x: 0, y: 2, z: -56 },
     ravine: { z0: -39, z1: -33 },
     bounds: { x0: -15, x1: 15, z0: -60, z1: 15 },
@@ -303,6 +317,9 @@ export function createWorld(seed = 1) {
         block.stage = saved.stage;
         block.decay = saved.decay;
         block.seen = true;
+        block.wasSeen = true;
+        block.dormant = false;
+        block.chained = false;
         block.lastCheck = 0;
         grid.set(block.k, block);
       }

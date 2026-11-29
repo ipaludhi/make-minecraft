@@ -4,6 +4,16 @@
 // The loop owns four things the modules must not: when the world is paused, which
 // structure the keeper is warned about, what a collapse does to the keeper, and
 // when a run has been won or lost.
+//
+// This pass wires the twist's four new parts together without touching the errand:
+//   arena.js     dresses the spawn as a ring already deep in rot and directs its
+//                opening collapses;
+//   rotfx.js     stages the three stages, the freeze shell and the fall;
+//   loot.js      pays every collapse in spoils and opens the arena's vault wall as
+//                a shortcut;
+//   sightmeter.js replaces the corner SIGHT card with the big central reading.
+// A collapse is routed through one place (the rot system's onCollapse), so debris,
+// chips, spoils, the shock ripple and the hurt check all stay in step.
 
 import { PLAYER, RELICS_TO_WIN, ROT } from './config.js';
 import { createWorld, BLOCK } from './world.js';
@@ -13,17 +23,31 @@ import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { Hud } from './hud.js';
 import { makeRng } from './random.js';
+import { decorateArena, ArenaDirector } from './arena.js';
+import { LootSystem } from './loot.js';
+import { RotEffects } from './rotfx.js';
+import { SightMeter } from './sightmeter.js';
 
 export class Game {
   constructor(canvas, seed = 1) {
     this.canvas = canvas;
     this.seed = seed;
     this.world = createWorld(seed);
+
+    // The Beggar Ring is built onto the plaza before anything reads the block
+    // list, then folded into the world's snapshot so a restart restores it.
+    decorateArena(this.world);
+    this.world.captureBaseline();
+
     this.player = new Player(this.world);
     this.input = new Input(canvas);
     this.hud = new Hud();
     this.renderer = new Renderer(canvas, this.world, this.player);
     this.rot = new RotSystem(this.world, this.renderer.camera);
+    this.sightmeter = new SightMeter(this.renderer.camera);
+    this.loot = new LootSystem(this.renderer);
+    this.rotfx = new RotEffects(this);
+    this.director = new ArenaDirector(this);
     this.rng = makeRng(seed ^ 0x51ed270b);
 
     this.state = 'title';
@@ -32,6 +56,19 @@ export class Game {
     this.warning = '';
     this.spawnAccum = 0;
     this.last = 0;
+    this.shotState = null;
+    this.frozenCount = 0;
+
+    this.sightmeter.show(false);
+    this.loot.onMessage = (text, kind) => this.hud.toast(text, kind, 2.5);
+    this.loot.registerShortcut({
+      id: 'arena-vault',
+      blocks: this.world.arena.vault,
+      spot: this.world.arena.vaultSpot,
+      count: 12,
+      value: 24,
+      label: 'THE VAULT WALL FALLS — A SHORTCUT OPENS',
+    });
 
     this.rot.onStage = (block) => {
       this.renderer.markDirty();
@@ -40,11 +77,24 @@ export class Game {
       } else if (block.stage === 3) {
         for (let i = 0; i < 3; i++) this.renderer.spawnSpore(block.x, block.y + 0.2, block.z, 0.6);
       }
+      this.rotfx.stage(block);
     };
+
+    // Looking back is an event in its own right: a cold shell on the block and a
+    // FROZEN banner, so the player learns the gaze is load-bearing immediately.
+    this.rot.onFreeze = (block) => {
+      if (block.stage >= 2) this.rotfx.freeze(block);
+      if (this.sightmeter) this.sightmeter.pulseFreeze(1);
+      this.frozenCount += 1;
+    };
+
     this.rot.onCollapse = (block) => {
       this.renderer.markDirty();
       this.renderer.spawnDebris(block, 14, 1);
       for (let i = 0; i < 8; i++) this.renderer.spawnSpore(block.x, block.y, block.z, 1.2);
+      this.rotfx.collapse(block);
+      this.loot.spawnFromCollapse(block);
+      this.rot.rippleFrom(block);
       // Being under the rubble is a real cost: stay out of a falling wall.
       const dx = block.x - this.player.pos.x;
       const dz = block.z - this.player.pos.z;
@@ -106,10 +156,15 @@ export class Game {
     this.time = 0;
     this.relicCount = 0;
     this.warning = '';
+    this.frozenCount = 0;
     this.input.reset();
     this.input.enabled = true;
     this.hud.showScreen('play');
     this.hud.setPaused(false);
+    this.sightmeter.reset();
+    this.sightmeter.show(true);
+    this.sightmeter.message('STONE HOLDS ONLY WHILE YOU WATCH', 'rot', 2.6);
+    this.director.start();
     this.input.requestLock();
   }
 
@@ -121,6 +176,10 @@ export class Game {
     this.player.respawn(false);
     this.player.invuln = 1.4;
     this.renderer.reset();
+    this.loot.reset();
+    this.rotfx.reset();
+    this.loot.hold = false;
+    this.director.reset();
     this.hud.setPlayer(this.world.spawn.x, this.world.spawn.z);
   }
 
@@ -134,6 +193,11 @@ export class Game {
       this.player.update(dt, this.input);
       this.syncCamera();
       this.rot.update(dt);
+      // A chain collapse is queued by the last scan; land it a frame later so a
+      // failing wall reads as a sequence, not a single popping frame.
+      this.rot.flushChains();
+      this.director.update(dt);
+      this.loot.update(dt, this.player);
       this.collectRelics();
       this.checkAltar();
       this.emitSpores(dt);
@@ -148,13 +212,34 @@ export class Game {
         yaw: this.player.yaw,
         warning: this.warning,
       });
+      this.sightmeter.update({
+        sight: this.rot.summary,
+        hearts: this.player.hearts,
+        score: this.loot.score,
+        combo: this.loot.combo,
+      }, dt);
+      this.rotfx.update(dt, this.rot);
     } else if (this.state === 'title') {
       const camera = this.renderer.camera;
       camera.position.x = 10.6 + Math.sin(seconds * 0.11) * 0.55;
       camera.position.y = 3.1 + Math.sin(seconds * 0.08) * 0.16;
       camera.lookAt(-1.5, 4.3, -12);
+      this.rotfx.update(dt, this.rot);
     } else {
       this.hud.tick(dt);
+      // A staged screenshot keeps its pickups and rot effects alive, but the
+      // player cannot collect anything out of the frame.
+      if (this.state === 'shot') {
+        this.loot.update(dt, this.player);
+        this.rotfx.update(dt, this.rot);
+        if (this.shotState) {
+          this.sightmeter.update({
+            ...this.shotState,
+            score: this.loot.score,
+            combo: this.loot.combo,
+          }, dt);
+        }
+      }
     }
 
     this.renderer.update(dt);
@@ -211,8 +296,14 @@ export class Game {
       this.input.releaseLock();
       this.renderer.setTarget(null);
       this.renderer.setAltarProgress(RELICS_TO_WIN);
+      this.sightmeter.show(false);
       for (let i = 0; i < 60; i++) {
-        this.renderer.spawnSpore((this.rng.next() - 0.5) * 4, 1 + this.rng.next() * 6, -56 + (this.rng.next() - 0.5) * 4, 1.6);
+        this.renderer.spawnSpore(
+          (this.rng.next() - 0.5) * 4,
+          1 + this.rng.next() * 6,
+          -56 + (this.rng.next() - 0.5) * 4,
+          1.6,
+        );
       }
       this.hud.flash('good');
       this.hud.showWin(this.time, this.relicCount, this.player.hearts, this.rot.summary);
@@ -256,6 +347,7 @@ export class Game {
       this.state = 'lost';
       this.input.enabled = false;
       this.input.releaseLock();
+      this.sightmeter.show(false);
       this.hud.showLose(this.time, this.relicCount, `The ${reason} took the last vigil.`);
       return;
     }
@@ -272,8 +364,8 @@ export class Game {
       this.hud.toast('THAT STONE IS LOAD-BEARING', 'bad', 1.4);
       return;
     }
-    // Mining is not a free shortcut: the block still falls, and its dust still
-    // drifts. Only the decay clock is skipped.
+    // Mining is not a free shortcut: the block still falls, its dust still
+    // drifts, and its spoils still drop. Only the decay clock is skipped.
     this.rot.collapse(hit.block);
   }
 
@@ -302,5 +394,11 @@ export class Game {
     this.rot.frozen = true;
     this.hud.setPaused(false);
     this.renderer.setTarget(null);
+    this.sightmeter.show(true);
+  }
+
+  // A shot scene hands the meter the reading that belongs on its frame.
+  setShotState(state) {
+    this.shotState = state;
   }
 }

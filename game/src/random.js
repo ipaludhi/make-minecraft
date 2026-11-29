@@ -1,6 +1,10 @@
 // Small deterministic helpers. The ruin's masonry jitter, its spore drift and the
 // staged screenshot scenes all draw from seeded streams, so a given seed renders
 // the same frame twice and a screenshot can be retaken without drift.
+//
+// The twist's effects layer keeps its own xorshift stream seeded from the world
+// seed rather than sharing this file's generator: a collapse in front of the
+// camera must not change the masonry shade of a wall behind it.
 
 export function makeRng(seed) {
   let state = (seed >>> 0) || 0x9e3779b9;

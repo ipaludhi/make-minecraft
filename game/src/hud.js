@@ -1,8 +1,12 @@
 // The HUD is plain DOM over the canvas: crisp in a screenshot, readable at a
 // glance, and never in the way. Three readings, all of them the twist:
 //   left  — relics recovered, vigil left, and how much standing stone is in sight
-//   right — SIGHT: how many blocks are decaying unseen, where, and how badly
+//   right — the old corner SIGHT card, kept for the pause and win screens and
+//           hidden at play by sightmeter.js, which owns the big central meter
 //   floor — the named structure's integrity bar and the alarm line.
+//
+// The small card's count and arrow are still updated every frame so the two
+// readings can never disagree, even though only one of them is visible.
 //
 // Counts come from config rather than the markup, so raising the relic count or
 // the vigil cannot leave the HUD promising a number the run never reaches.

@@ -4,7 +4,8 @@
 //   1. find the game beside this file (game/index.html must exist, or we stop);
 //   2. clear any previous copy under the output directory, so a file deleted
 //      from the source cannot linger in the published entry;
-//   3. copy game/ and screenshots/ across;
+//   3. copy game/ and screenshots/ across, refusing a shot the scorer would
+//      refuse (more than four, or one over 256 KiB);
 //   4. write dossier.json with make.fun's own library, under the scorer's caps.
 //
 // The game itself is static: game/index.html plus ES modules and one vendored
@@ -14,7 +15,7 @@
 // Outside the grader /output does not exist, so MAKEFUN_OUTPUT_DIR stands in:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -36,10 +37,28 @@ const OUT = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const GAME = join(HERE, 'game');
 const SHOTS = join(HERE, 'screenshots');
 
+// A missing cover or an oversized frame is a refused entry, so this is a stop,
+// not a warning: the build should fail here rather than at the scorer.
+function checkScreenshots() {
+  if (!existsSync(SHOTS)) return;
+  const files = readdirSync(SHOTS).filter((name) => /\.(jpe?g|png|webp)$/i.test(name));
+  if (files.length === 0) throw new Error('SIGHTROT: screenshots/ holds no image');
+  if (files.length > CAPS.screenshots.max) {
+    throw new Error(`SIGHTROT: ${files.length} screenshots, at most ${CAPS.screenshots.max} allowed`);
+  }
+  for (const name of files) {
+    const bytes = statSync(join(SHOTS, name)).size;
+    if (bytes > CAPS.screenshots.max_bytes) {
+      throw new Error(`SIGHTROT: ${name} is ${bytes} bytes, over ${CAPS.screenshots.max_bytes}`);
+    }
+  }
+}
+
 function handIn() {
   if (!existsSync(join(GAME, 'index.html'))) {
     throw new Error(`SIGHTROT: no game/index.html beside ${fileURLToPath(import.meta.url)}`);
   }
+  checkScreenshots();
 
   mkdirSync(OUT, { recursive: true });
   for (const name of ['game', 'screenshots']) {

@@ -1,11 +1,16 @@
 // The one rule: stone holds only while the keeper's eye is on it.
 //
-// A slice of the soft blocks is re-checked a few times a second. A block inside
+// A slice of the soft blocks is re-checked several times a second. A block inside
 // the camera's frustum, inside the fog's reach and with a clear voxel line of
 // sight is *watched*: its decay clock freezes where it stands. Any other block
 // keeps running, drains through three colour stages and finally falls as debris.
 // Damage is permanent; being watched again never heals a block, it only stops it
 // getting worse. That is the whole game: your gaze is the structure.
+//
+// This pass lowered every threshold in config's ROT clock, so the same scan is now
+// fast enough to read: a block out of sight cracks in about a second and is gone
+// in eleven, and a collapse ripples into the bay beside it. The scan itself is
+// unchanged in shape, because the ruin's size, not its drama, sets the cost.
 //
 // Cost control matters here, because a thousand wall blocks must not be raycast
 // every frame: the scan walks the block list in slices, budgets its raycasts, and
@@ -35,6 +40,7 @@ export class RotSystem {
     this.soft = [];
     this.onStage = null;
     this.onCollapse = null;
+    this.onFreeze = null;
 
     this._frustum = new T.Frustum();
     this._viewProj = new T.Matrix4();
@@ -56,6 +62,8 @@ export class RotSystem {
       integrity: 1,
       active: 0,
       worst: 0,
+      threats: [],
+      standing: 1,
     };
   }
 
@@ -118,8 +126,17 @@ export class RotSystem {
       }
       const seen = canSee && this.isSeen(block);
 
+      if (block.wasSeen === undefined) block.wasSeen = block.seen;
       block.seen = seen;
-      if (seen) continue;
+      if (seen) {
+        // Looking back does not heal a block, but it does slam the decay clock
+        // shut. The freeze is loud on purpose: it tells the keeper the gaze is
+        // load-bearing right now, and the effect layer answers with a cold shell.
+        if (block.stage > 0 && !block.wasSeen && this.onFreeze) this.onFreeze(block);
+        block.wasSeen = true;
+        continue;
+      }
+      block.wasSeen = false;
 
       block.decay += gap;
       const stage = stageFor(block.decay);
@@ -135,7 +152,8 @@ export class RotSystem {
 
   inFrustum(block) {
     this._point.set(block.x, block.y, block.z);
-    return this._frustum.containsPoint(this._point) && this._point.distanceTo(this._camPos) < ROT.sightRange;
+    return this._frustum.containsPoint(this._point)
+      && this._point.distanceTo(this._camPos) < ROT.sightRange;
   }
 
   // A block is watched if any camera-facing face is in a clear line of sight.
@@ -228,6 +246,7 @@ export class RotSystem {
     let total = 0;
     let threat = null;
     let threatDist = Infinity;
+    const threats = [];
 
     const groupScore = new Map();
     for (const block of this.soft) {
@@ -247,10 +266,19 @@ export class RotSystem {
       const dy = block.y - this._camPos.y;
       const dz = block.z - this._camPos.z;
       const d2 = dx * dx + dy * dy + dz * dz;
+      const point = {
+        x: block.x,
+        y: block.y,
+        z: block.z,
+        distance: Math.sqrt(d2),
+        stage: block.stage,
+        group: block.group,
+      };
       if (d2 < threatDist) {
         threatDist = d2;
-        threat = { x: block.x, y: block.y, z: block.z, distance: Math.sqrt(d2) };
+        threat = point;
       }
+      threats.push(point);
       if (!block.group) continue;
       const score = groupScore.get(block.group) || { score: 0, active: 0, worst: 0 };
       score.score += block.stage * block.stage;
@@ -281,6 +309,8 @@ export class RotSystem {
       integrity: worstGroup ? worstGroup.integrity : 1,
       active: worstGroup ? worstGroup.active : 0,
       worst: bestScore,
+      // The three nearest sources of unseen rot, for the screen-edge arrows.
+      threats: threats.sort((a, b) => a.distance - b.distance).slice(0, 3),
     };
   }
 
@@ -299,6 +329,40 @@ export class RotSystem {
     this.measure();
   }
 
+  // A collapse is not a quiet event: the shock hurries the rot in every soft
+  // neighbour, so one wall giving way can take the next bay with it. This is
+  // the spread the keeper sees, and the reason looking away is a real choice.
+  //
+  // The hurry is always capped just short of collapse. Letting the shock itself
+  // finish a block turns one fall into a chain reaction that can eat the whole
+  // near plaza in a few seconds — measured, the opening ring lost 1,200 blocks
+  // in four. Capped, a neighbour is left on the brink and the next scan or two
+  // drops it: the spread is visible and still a warning, not an avalanche.
+  rippleFrom(source, radius = 3.0, amount = ROT.ripple) {
+    const ceiling = ROT.collapse - 1.0;
+    for (const block of this.soft) {
+      if (!block.solid || block === source) continue;
+      const dx = block.x - source.x;
+      const dy = block.y - source.y;
+      const dz = block.z - source.z;
+      if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
+      if (block.decay >= ceiling) continue;
+      block.decay = Math.min(ceiling, block.decay + amount);
+      const stage = stageFor(block.decay);
+      if (stage > block.stage) {
+        block.stage = stage;
+        if (this.onStage) this.onStage(block);
+      }
+    }
+  }
+
+  // Kept as the frame loop's hook: nothing is queued any more, because a ripple
+  // can no longer cause a collapse, but the game still calls it so the loop reads
+  // the same if the pacing changes again.
+  flushChains() {
+    this.pending = [];
+  }
+
   // Direct control for the ?shot= scenes and for a restart.
   setStage(block, stage) {
     block.decay = [0, ROT.stage1, ROT.stage2, ROT.stage3][stage] ?? 0;
@@ -312,6 +376,8 @@ export class RotSystem {
     this.cursor = 0;
     this.lastBlockCount = -1;
     this.frozen = false;
+    this.pending = [];
     this.summary = this.blankSummary();
+    for (const block of this.world.blocks) block.chained = false;
   }
 }
