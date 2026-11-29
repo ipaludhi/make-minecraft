@@ -1,12 +1,6 @@
-// Keyboard, mouse look and the two mouse actions.
-//
-// Keys are always remembered, so releasing the mouse mid-stride cannot leave a
-// movement key stuck down; only a running game reads them. Pointer lock is
-// requested by the game when a run starts, and losing it pauses the run.
-//
-// The shot scenes disable the whole input layer, but never clear the look delta:
-// a screenshot must be able to pose the camera and leave it posed, with no stray
-// key or mouse event drifting the frame between the pose and the capture.
+// Keyboard, mouse look and the two mouse actions. Keys stay remembered so a
+// released pointer cannot stick a movement key; pointer lock is requested when a
+// run starts and losing it pauses the run.
 
 const MOVE_KEYS = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
@@ -28,7 +22,6 @@ export class Input {
   _bind() {
     window.addEventListener('keydown', (event) => {
       this.keys.add(event.code);
-      // Holding jump must not re-trigger it: one press, one hop.
       if (event.code === 'Space' && this.enabled) {
         if (!event.repeat) this._jumpQueued = true;
         event.preventDefault();
@@ -65,9 +58,7 @@ export class Input {
   requestLock() {
     if (!this.canvas.requestPointerLock) return;
     const result = this.canvas.requestPointerLock();
-    // Chrome returns a promise here, and rejects it when the call did not come
-    // from a real click. A run that stays paused is the right fallback; an
-    // unhandled rejection on the page is not.
+    // Pointer lock rejects when it did not come from a real click: stay paused.
     if (result && typeof result.catch === 'function') result.catch(() => {});
   }
 

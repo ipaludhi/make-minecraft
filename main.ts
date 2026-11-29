@@ -70,9 +70,16 @@ function handIn() {
   if (existsSync(SHOTS)) cpSync(SHOTS, join(OUT, 'screenshots'), { recursive: true });
 
   const dossier = buildDossier(OUT, CAPS);
+  // A dossier the scorer truncates is a dossier it reads half of: fail here, not there.
+  const dossierText = typeof dossier === 'string' ? dossier : Buffer.from(dossier).toString('utf8');
+  const textBytes = Buffer.byteLength(JSON.parse(dossierText).text ?? '');
+  if (textBytes > CAPS.text_max_bytes) {
+    throw new Error(`SIGHTROT: dossier text is ${textBytes} bytes, over ${CAPS.text_max_bytes}`);
+  }
   writeFileSync(join(OUT, 'dossier.json'), dossier);
-  return dossier;
+  return { dossier, textBytes };
 }
 
-const dossier = handIn();
+const { dossier, textBytes } = handIn();
 console.log(`SIGHTROT handed in at ${OUT}: dossier.json is ${Buffer.byteLength(dossier)} bytes`);
+console.log(`SIGHTROT dossier text: ${textBytes} bytes, ${CAPS.text_max_bytes - textBytes} under the cap`);

@@ -1,16 +1,10 @@
-// Entry point: read ?seed= and ?shot=, build the game, and stage a scene if asked.
-// Everything below is static files: no network request, no build step, no worker.
-//
-// A page-error trace is kept on window.__consoleErrors so a headless play-test can
-// assert a clean run without opening devtools, and window.__shotReady is only
-// raised once a frame has really been drawn.
+// Entry point: read ?seed= and ?shot=, build the game, stage a scene if asked.
+// Static files only: no network request, no build step, no worker.
 
 import { Game } from './game.js';
 import { applyShotScene } from './shots.js';
 
 window.__consoleErrors = [];
-// Console errors count too, not just thrown page errors: three.js warns through
-// console.error in some WebGL paths, and a headless play-test should see those.
 const nativeError = console.error.bind(console);
 console.error = (...args) => {
   window.__consoleErrors.push(args.map((arg) => String(arg)).join(' '));
@@ -41,7 +35,6 @@ try {
   if (shot) {
     applyShotScene(game, shot);
   } else {
-    // Ready after the first frame has actually been drawn, not merely queued.
     requestAnimationFrame(() => requestAnimationFrame(markReady));
   }
 } catch (error) {

@@ -1,16 +1,6 @@
-// Deterministic screenshot scenes.
-//
-// Each scene freezes the simulation, poses the camera, sets real decay stages on
-// real blocks (and really removes the planks the span has lost), holds the debris
-// and spoils in the air, then hands the SIGHT meter the reading its frame should
-// show, and only after several drawn frames raises window.__shotReady. All
-// randomness comes from a local seeded stream, so retaking a screenshot retakes
-// the same frame.
-//
-// The first four are the ones the entry ships (see SHIPPED_SHOTS): the cover is
-// the Beggar Ring coming apart at the spawn point, so the first image a judge
-// sees is three stages of rot, a falling pier, held spoils, a cold freeze shell
-// and the big SIGHT meter, all at once.
+// Deterministic screenshot scenes: freeze the simulation, pose the camera, set
+// real decay stages on real blocks, hold debris and spoils, bake the effects at a
+// fixed timestep, then raise window.__shotReady. Seeded, so a retake is identical.
 
 import { makeRng } from './random.js';
 import { ROT } from './config.js';
@@ -50,7 +40,6 @@ function stageAround(game, x, z, radius, stage) {
   }, stage);
 }
 
-// Really break a block: no solid, no grid entry, a burst of debris.
 function breakBlock(game, block, amount = 12) {
   if (!block.solid) return;
   block.solid = false;
@@ -86,16 +75,9 @@ function settle(game) {
   game.renderer.sync();
 }
 
-// A still frame cannot wait on the browser's animation clock: on a headless or
-// virtual display requestAnimationFrame can be throttled to a crawl, and then the
-// crack and glow pools would still be empty at capture time. So each scene bakes
-// its effects forward by hand at a fixed timestep and draws once. The result is
-// deterministic and independent of frame rate.
 function bake(game, seconds = 0.5) {
   const step = 1 / 60;
   const hold = game.loot.hold;
-  // Let the held spoils fly for a moment so they read as a spray rather than a
-  // clump, then freeze them again before the capture.
   game.loot.hold = false;
   for (let t = 0; t < seconds; t += step) {
     game.rotfx.update(step, game.rot);
@@ -106,7 +88,6 @@ function bake(game, seconds = 0.5) {
   game.renderer.render();
 }
 
-// Hand the meter its reading and let the rot light/arrow follow the same data.
 function report(game, state) {
   game.hud.setPlayer(game.player.pos.x, game.player.pos.z);
   game.hud.update(state);
@@ -118,8 +99,6 @@ function report(game, state) {
 
 export function applyShotScene(game, name) {
   game.enterShotMode();
-  // The rot system has never scanned in title state: build its soft list now so
-  // the effects layer and the summary have blocks to work with.
   game.rot.refreshSoftList();
   const camera = game.renderer.camera;
   const rng = makeRng((game.seed ^ 0x7f4a7c15) >>> 0);
@@ -148,22 +127,13 @@ export function applyShotScene(game, name) {
   if (name === 'cover' || name === 'play') {
     game.hud.showScreen('play');
     game.sightmeter.show(true);
-    // Stand at the keeper's spawn, just above eye height, looking at the north
-    // wall and the leaning pier: the west wall (the vault shortcut) is off to the
-    // left, and the south wall the arrow points at is directly behind.
     pose(camera, 0.2, 1.85, 11.4, -1.5, 2.5, 4.6);
 
-    // The pier is already at the edge of collapse; take its top and one arch bay
-    // down for the frame, and stage the walls around the keeper through all three
-    // rot stages so the whole ring reads as a graded diagram of the rule.
     for (const block of game.world.blocks) {
       if (block.group !== 'rotring' || !block.solid) continue;
       if (block.x === -2 && block.z === 8 && block.y >= 2) breakBlock(block, 14);
       if (block.y === 5 && block.z === 5 && Math.abs(block.x) === 0) breakBlock(block, 16);
     }
-    // A deliberate left-to-right gradient so one still frame shows all three
-    // stages: the west wall is almost gone (3), the north shoulders are pitted
-    // (2), the east wall is only staining (1), and the south wall behind is 3.
     stageAround(game, -4, 8, 2.2, 3);
     stageAround(game, 0, 14, 4.6, 3);
     stageBlocks(game, (block) => block.group === 'rotring' && block.y >= 3 && block.z <= 6, 2);
@@ -171,9 +141,6 @@ export function applyShotScene(game, name) {
     stageBlocks(game, (block) => block.group === 'rotring' && block.x === 4 && block.z < 12, 1);
     stageBlocks(game, (block) => block.group === 'rotring' && block.x === 4 && block.z >= 12, 2);
 
-    // A frozen block in plain view on the right shoulder of the north wall: the
-    // keeper has just turned back to it, and the cold cyan shell answers the
-    // green rot beside it in the middle of the frame.
     const frozen = findBlock(game, (block) => block.x === 2 && block.z === 5 && block.y === 3);
     if (frozen) {
       frozen.stage = 3;
@@ -183,7 +150,6 @@ export function applyShotScene(game, name) {
       game.sightmeter.pulseFreeze(3);
     }
 
-    // Held spoils over the fallen pier and the open vault side.
     game.loot.spawnBurst(-2, 1.6, 8, 7, 16, 1.5);
     game.loot.spawnBurst(-3.4, 1.3, 10.5, 4, 12, 1.2);
     game.loot.score = 418;
@@ -229,11 +195,8 @@ export function applyShotScene(game, name) {
   if (name === 'collapse' || name === 'rot') {
     game.hud.showScreen('play');
     game.sightmeter.show(true);
-    // Stand on the far lip of the ravine and look back along the span, so the
-    // missing run of planks and the held debris sit in the middle of the frame.
     pose(camera, 1.7, 3.15, -43.4, -0.3, -0.9, -34.0);
 
-    // The span is deep in its third stage and has lost a run of planks.
     stageBlocks(game, (block) => block.group === 'span', 3);
     for (const block of game.world.blocks) {
       if (!block.solid) continue;
@@ -246,7 +209,6 @@ export function applyShotScene(game, name) {
       if (block.x === 0) continue;
       dustAt(game, rng, block.x, block.y + 0.3, block.z, 0.9, 1);
     }
-    // Beyond the gap, the far court has begun to forget too.
     stageAround(game, 0, -40, 2.4, 2);
     stageAround(game, -12, -44, 3, 1);
 
@@ -302,8 +264,6 @@ export function applyShotScene(game, name) {
     pose(camera, 0.5, 2.45, -50.4, 0, 2.95, -56);
     for (const group of game.renderer.relicMeshes) group.visible = false;
     for (const relic of game.world.relics) relic.collected = true;
-    // The crown behind the altar is still whole — barely. Two bays are going,
-    // which is what the altar's light is holding back.
     stageAround(game, -6, -56, 2.2, 2);
     stageAround(game, 6, -56, 2.2, 1);
     game.renderer.debrisHold = true;
@@ -341,7 +301,6 @@ export function applyShotScene(game, name) {
     return;
   }
 
-  // Unknown scene: fall back to the title rather than a blank frame.
   applyShotScene(game, 'title');
 }
 
@@ -360,7 +319,5 @@ function queueReady(frames) {
     else requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
-  // The scene is already baked and drawn, so a wall clock is enough: throttled
-  // rAF must not be able to keep a screenshot from ever becoming ready.
   setTimeout(finish, 600);
 }

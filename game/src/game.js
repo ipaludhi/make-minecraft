@@ -1,19 +1,6 @@
 // Game states, the frame loop, and the consequences of the twist: relics, vigil,
-// the altar, and the alarm the HUD sounds when the ruin starts to slip.
-//
-// The loop owns four things the modules must not: when the world is paused, which
-// structure the keeper is warned about, what a collapse does to the keeper, and
-// when a run has been won or lost.
-//
-// This pass wires the twist's four new parts together without touching the errand:
-//   arena.js     dresses the spawn as a ring already deep in rot and directs its
-//                opening collapses;
-//   rotfx.js     stages the three stages, the freeze shell and the fall;
-//   loot.js      pays every collapse in spoils and opens the arena's vault wall as
-//                a shortcut;
-//   sightmeter.js replaces the corner SIGHT card with the big central reading.
-// A collapse is routed through one place (the rot system's onCollapse), so debris,
-// chips, spoils, the shock ripple and the hurt check all stay in step.
+// the altar, and the alarm the HUD sounds when the ruin starts to slip. Every
+// collapse routes through one place, so debris, spoils and the hurt check agree.
 
 import { PLAYER, RELICS_TO_WIN, ROT } from './config.js';
 import { createWorld, BLOCK } from './world.js';
@@ -34,8 +21,6 @@ export class Game {
     this.seed = seed;
     this.world = createWorld(seed);
 
-    // The Beggar Ring is built onto the plaza before anything reads the block
-    // list, then folded into the world's snapshot so a restart restores it.
     decorateArena(this.world);
     this.world.captureBaseline();
 
@@ -80,8 +65,6 @@ export class Game {
       this.rotfx.stage(block);
     };
 
-    // Looking back is an event in its own right: a cold shell on the block and a
-    // FROZEN banner, so the player learns the gaze is load-bearing immediately.
     this.rot.onFreeze = (block) => {
       if (block.stage >= 2) this.rotfx.freeze(block);
       if (this.sightmeter) this.sightmeter.pulseFreeze(1);
@@ -193,8 +176,6 @@ export class Game {
       this.player.update(dt, this.input);
       this.syncCamera();
       this.rot.update(dt);
-      // A chain collapse is queued by the last scan; land it a frame later so a
-      // failing wall reads as a sequence, not a single popping frame.
       this.rot.flushChains();
       this.director.update(dt);
       this.loot.update(dt, this.player);
@@ -227,8 +208,6 @@ export class Game {
       this.rotfx.update(dt, this.rot);
     } else {
       this.hud.tick(dt);
-      // A staged screenshot keeps its pickups and rot effects alive, but the
-      // player cannot collect anything out of the frame.
       if (this.state === 'shot') {
         this.loot.update(dt, this.player);
         this.rotfx.update(dt, this.rot);
@@ -364,8 +343,6 @@ export class Game {
       this.hud.toast('THAT STONE IS LOAD-BEARING', 'bad', 1.4);
       return;
     }
-    // Mining is not a free shortcut: the block still falls, its dust still
-    // drifts, and its spoils still drop. Only the decay clock is skipped.
     this.rot.collapse(hit.block);
   }
 

@@ -1,17 +1,6 @@
-// Spoils: what the rot leaves behind.
-//
-// Rot must not read as pure punishment. Every block that falls drops a mote of
-// spoils (worth more the deeper its rot), and a whole wall torn down on purpose
-// pops a vault cache. Points are separate from the relic errand: the win
-// condition, the three vigil and the altar are untouched. This system only makes
-// the losing of stone feel like a trade the keeper chose to make.
-//
-// The opening arena leans on it twice: the director's first collapses pay out in
-// front of the player, and the west wall is registered as a shortcut, so the one
-// wall the keeper must look away from to pass is also the one that pays best.
-//
-// The pickups are one InstancedMesh of small glowing shards plus one Points
-// halo, so a collapse can drop a dozen without touching the draw budget.
+// Spoils: what the rot leaves behind. Every fall drops a shard worth more the
+// deeper its rot, and a wall torn down on purpose pops a vault cache. The relic
+// errand, the vigil and the altar are untouched by the score.
 
 import { hash3 } from './random.js';
 
@@ -92,8 +81,6 @@ export class LootSystem {
     this.clock = 0;
   }
 
-  // A small, seeded stream of our own: the same collapse drops the same spoils,
-  // so a stitched screenshot scene stays reproducible.
   next() {
     let state = this.rng.state >>> 0;
     state ^= state << 13;
@@ -117,9 +104,6 @@ export class LootSystem {
     });
   }
 
-  // Every collapse pays something. Deeper rot pays more, and a stage-three fall
-  // sometimes throws a second shard, so a deliberate wall removal is worth the
-  // walk back.
   spawnFromCollapse(block) {
     if (!block) return;
     const roll = hash3(block.x, block.y, block.z, 91);
@@ -148,7 +132,6 @@ export class LootSystem {
     }
   }
 
-  // The big payout for a shortcut: a fountain of shards over the opened spot.
   spawnCache(x, y, z, count, value) {
     for (let i = 0; i < count; i++) {
       if (this.pickups.length >= ORB_MAX) this.pickups.shift();
@@ -184,8 +167,6 @@ export class LootSystem {
 
   update(dt, player) {
     this.clock += dt;
-    // A staged screenshot holds the field still: pickups keep bobbing, but
-    // nothing is magnetised or collected out of the frame.
     if (this.hold) {
       this.renderOrbs();
       return;
@@ -213,7 +194,6 @@ export class LootSystem {
       const dz = pz - orb.z;
       const d2 = dx * dx + dy * dy + dz * dz;
 
-      // A short magnet makes chasing spoils feel generous rather than fiddly.
       if (d2 < 12.25 && orb.age > 0.22) {
         const speed = 5.2 + (1 - d2 / 12.25) * 7;
         const length = Math.sqrt(d2) || 1;
@@ -301,8 +281,6 @@ export class LootSystem {
     }
   }
 
-  // A reset keeps the shortcut definitions (the blocks themselves are restored
-  // by the world) and empties the field.
   reset() {
     this.pickups.length = 0;
     this.score = 0;

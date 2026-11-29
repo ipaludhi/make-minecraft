@@ -1,10 +1,6 @@
-// three.js side of SIGHTROT.
-//
-// All art is generated in-page: masonry courses, a hazy sky, glow sprites, debris
-// and spore motes. Every block lives in one InstancedMesh bucket per (kind, decay
-// stage), so a stage change is just a matrix moving between buckets — no geometry
-// is rebuilt mid-run. Textures and particle bursts draw from seeded streams, so a
-// staged screenshot is reproducible.
+// three.js side of SIGHTROT. All art is generated in-page; every block lives in
+// one InstancedMesh bucket per (kind, decay stage), so a stage change moves a
+// matrix between buckets instead of rebuilding geometry.
 
 import {
   STONE_STAGES, BRICK_STAGES, GROUND_COLOR, GROUND_DEEP, PATH_COLOR, RIDGE_COLOR,
@@ -17,8 +13,6 @@ const T = globalThis.THREE;
 const DEBRIS_MAX = 360;
 const SPORE_MAX = 820;
 
-// A set of four rough courses, plus pitting and hairline cracks for rot. The
-// generator is seeded so two page loads produce the same masonry.
 function masonryTexture(rotten, seed) {
   const rng = makeRng(seed);
   const size = 128;
@@ -46,7 +40,6 @@ function masonryTexture(rotten, seed) {
     ctx.fillRect(0, y, size, 2);
   }
 
-  // Weathered vertical stains, shared by every face of a block.
   ctx.fillStyle = 'rgba(30,26,22,0.3)';
   for (let i = 0; i < 5; i++) ctx.fillRect(rng.next() * size, 0, 1.5, size);
   ctx.strokeStyle = 'rgba(60,55,45,0.3)';
@@ -59,7 +52,6 @@ function masonryTexture(rotten, seed) {
   }
 
   if (rotten) {
-    // Damp pitting and moss creeping out of the joints.
     for (let i = 0; i < 30; i++) {
       const x = rng.next() * size;
       const y = rng.next() * size;
@@ -94,8 +86,6 @@ function masonryTexture(rotten, seed) {
   return tex;
 }
 
-// r128 keeps hex colours in sRGB space; convert so output encoding does not wash
-// the ruin into beige.
 function lit(hex) {
   return new T.Color(hex).convertSRGBToLinear();
 }
@@ -193,8 +183,6 @@ export class Renderer {
     this.target = null;
 
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    // One device pixel per CSS pixel: the coursing stays crisp at 1280x720 and a
-    // screenshot cannot out-resolve the masonry texture.
     this.renderer.setPixelRatio(1);
     this.renderer.outputEncoding = T.sRGBEncoding;
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -275,9 +263,6 @@ export class Renderer {
         metalness: 0.02,
       });
       if (def.stage >= 2) {
-        // Kept deliberately hot: rotfx.js breathes this every frame, and at 0.65
-        // the stage-three stone read as merely shaded in a still. The base is
-        // only the floor; the pulse lives in the effects layer.
         material.emissive = lit(def.stage === 3 ? 0x35501a : 0x1a2410);
         material.emissiveIntensity = def.stage === 3 ? 1.0 : 0.36;
       }
@@ -309,9 +294,6 @@ export class Renderer {
     this.dirty = true;
   }
 
-  // Rebuild every bucket's instance matrices from the world's block list. A
-  // stage change only moves a block between buckets, so this is cheap enough to
-  // run whenever the ruin changes and never inside the draw call itself.
   sync() {
     for (const bucket of this.buckets.values()) bucket.blocks.length = 0;
     for (const block of this.world.blocks) {
@@ -424,8 +406,6 @@ export class Renderer {
     this.altar = { group, ring, core, sockets, shaft, glow, progress: 0 };
   }
 
-  // One socket per relic; the last one lights the shaft over the crown, so the
-  // altar's progress is legible from anywhere in the court.
   setAltarProgress(count) {
     if (!this.altar) return;
     const lit = Math.max(0, Math.min(12, Math.round(count)));
@@ -468,8 +448,6 @@ export class Renderer {
     this.sporeCursor = 0;
   }
 
-  // A thin outline around whatever the reticle is on, so mining and placing are
-  // never a guess.
   _buildTarget() {
     const edges = new T.EdgesGeometry(new T.BoxGeometry(1.006, 1.006, 1.006));
     const material = new T.LineBasicMaterial({
@@ -540,7 +518,6 @@ export class Renderer {
     if (group) group.visible = false;
   }
 
-  // Put the scene back the way a fresh run finds it, without rebuilding meshes.
   reset() {
     this.debris.length = 0;
     this.debrisMesh.count = 0;
@@ -586,8 +563,6 @@ export class Renderer {
       this.targetLine.material.opacity = 0.38 + Math.sin(this.clock * 5) * 0.14;
     }
 
-    // Debris: gravity, a soft bounce off the block below, and a fade in the last
-    // second of life so a collapse leaves dust rather than vanishing cubes.
     let debrisCount = 0;
     if (!this.debrisHold) {
       for (let i = this.debris.length - 1; i >= 0; i--) {
@@ -623,7 +598,6 @@ export class Renderer {
     this.debrisMesh.count = debrisCount;
     this.debrisMesh.instanceMatrix.needsUpdate = true;
 
-    // Spores
     const positions = this.sporePoints.geometry.attributes.position.array;
     for (let i = 0; i < SPORE_MAX; i++) {
       const spore = this.spores[i];
@@ -645,7 +619,6 @@ export class Renderer {
     }
     this.sporePoints.geometry.attributes.position.needsUpdate = true;
 
-    // The sun's shadow box follows the keeper, so every room is lit the same.
     this.sun.position.set(this.player.pos.x - 26, 44, this.player.pos.z + 18);
     this.sun.target.position.set(this.player.pos.x, 0, this.player.pos.z);
     this.sun.target.updateMatrixWorld();

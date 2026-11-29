@@ -1,21 +1,10 @@
-// SIGHTROT — tuning for the ruin, its forgetting, and the keeper who watches it.
-//
-// Every number that shapes the twist lives here so the look (render.js), the rule
-// (rot.js) and the HUD can never drift apart.
-//
-// The one revision of this pass is ROT. The old clock was patient: a block could
-// stand in plain sight-absence for fifteen seconds before it fell, so a player's
-// first half-minute in the ruin looked like any other voxel walk. The clock below
-// is roughly a third faster at every threshold, and a collapse now shakes a wider
-// ripple into its neighbours. A wall you turn your back on visibly drains, cracks
-// and starts dropping within two or three seconds, and one fall takes the next
-// bay with it — the twist is legible in a still frame and in the first glance away.
+// SIGHTROT tuning: every number that shapes the twist lives here, so the look
+// (render.js), the rule (rot.js) and the HUD can never drift apart.
 
 export const GAME_TITLE = 'SIGHTROT';
 export const RELICS_TO_WIN = 12;
 
-// Warm, sun-bleached courses for stone the keeper still sees. A block does not
-// switch texture on the way down: it drains from this to a wet, mossy green-grey.
+// Warm sun-bleached courses, draining to a wet mossy green-grey as rot sets in.
 export const STONE_STAGES = [0xd8bf95, 0xb2a577, 0x7f8c58, 0x50662f];
 export const BRICK_STAGES = [0xe2cda1, 0xbfb37e, 0x8c985f, 0x5c7536];
 export const GROUND_COLOR = 0x545a56;
@@ -34,9 +23,7 @@ export const FOG_COLOR = 0x45534f;
 export const FOG_NEAR = 24;
 export const FOG_FAR = 120;
 
-// The one rule. A block's decay clock only runs while the keeper cannot see it.
-// Seeing it again freezes the clock where it stands: damage is permanent, but it
-// never worsens under a watchful eye.
+// The one rule: decay only runs while the keeper cannot see the block.
 export const ROT = {
   checkInterval: 0.2, // seconds between scan slices
   slice: 0.55, // share of the soft blocks re-checked in one slice
@@ -83,6 +70,4 @@ export const COLORS = {
   highlight: 0xffe6b4,
 };
 
-// Seconds a debris piece hugs the air in a staged screenshot scene, so the fall
-// is visible in a still frame rather than already on the ground.
 export const SHOT_DEBRIS_HOLD = true;

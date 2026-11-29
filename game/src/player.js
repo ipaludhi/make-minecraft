@@ -1,12 +1,6 @@
-// The keeper: a first-person capsule that walks the ruin, climbs a single course
-// of stone, jumps, mines and places. Physics is axis-separated AABB against the
-// block grid, so a missing plank is a real hole in the path and a rotten pillar
-// really is gone. Picking uses a voxel walk rather than samples, so the reticle
-// names exactly the block under it.
-//
-// The keeper now wakes inside the Beggar Ring (arena.js), a couple of paces from
-// a pier that is already collapsing, so the spawn point is unchanged but the
-// first steps have stone on every side until the north passage is reached.
+// The keeper: a first-person capsule that walks the ruin, climbs one course of
+// stone, jumps, mines and places. Physics is axis-separated AABB against the
+// block grid, so a rotten pillar really is gone from the path.
 
 import { PLAYER } from './config.js';
 
@@ -55,7 +49,6 @@ export class Player {
     this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch));
     this.invuln = Math.max(0, this.invuln - dt);
 
-    // ---- horizontal intent
     const move = input.enabled ? input.moveAxis() : { x: 0, z: 0, run: false };
     const speed = move.run ? PLAYER.run : PLAYER.walk;
     const forwardX = -Math.sin(this.yaw);
@@ -81,7 +74,6 @@ export class Player {
       this.vel.z = (this.vel.z / horizontal) * speed;
     }
 
-    // ---- jump, with a little coyote time so a ledge edge is forgiving
     if (input.enabled && input.takeJump()) this.jumpBuffer = 0.14;
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     if (this.onGround) this.coyote = PLAYER.coyote;
@@ -95,7 +87,6 @@ export class Player {
 
     this.vel.y -= PLAYER.gravity * dt;
 
-    // ---- separate axes, each with a single-course step-up
     const nx = this.pos.x + this.vel.x * dt;
     if (!this.collides(nx, this.pos.y, this.pos.z)) {
       this.pos.x = nx;
@@ -109,7 +100,6 @@ export class Player {
       this.vel.z = 0;
     }
 
-    // ---- vertical
     const fallingFast = this.vel.y < -PLAYER.hardLanding;
     const ny = this.pos.y + this.vel.y * dt;
     if (!this.collides(this.pos.x, ny, this.pos.z)) {
@@ -122,14 +112,10 @@ export class Player {
       }
       this.vel.y = 0;
     }
-    // A probe just under the feet keeps the keeper grounded on a lip. Only while
-    // descending: mid-jump the probe still overlaps the course below for a frame
-    // and would hand back the jump it just spent.
     if (this.vel.y <= 0 && this.collides(this.pos.x, this.pos.y - 0.06, this.pos.z)) {
       this.onGround = true;
     }
 
-    // ---- gait and camera smoothing
     this.walkPhase += horizontal * dt;
     const bobAmount = this.onGround ? Math.min(1, horizontal / PLAYER.walk) : 0;
     this.bob = Math.sin(this.walkPhase * 2.1) * 0.05 * bobAmount;
@@ -137,14 +123,12 @@ export class Player {
     this.eyeY += eyeGap * Math.min(1, dt * 15);
     if (Math.abs(eyeGap) < 0.002) this.eyeY = this.pos.y;
 
-    // Checkpoints are claimed by reaching the next room, never by walking back.
     if (this.pos.z < -41 && this.checkpoint < 2) this.checkpoint = 2;
     else if (this.pos.z < -19 && this.checkpoint < 1) this.checkpoint = 1;
 
     if (this.pos.y < PLAYER.ravineY) this.damage('the ravine');
   }
 
-  // Lift onto the top of a single block when a step is what stopped us.
   tryStep(x, z) {
     if (!this.onGround) return false;
     const raised = this.pos.y + 1;
@@ -176,8 +160,6 @@ export class Player {
     return false;
   }
 
-  // Walk the voxel grid from the eye along the view ray. The first solid cell is
-  // the target; the face it was entered through gives the placement normal.
   pick() {
     const dir = this.forward();
     const ox = this.pos.x;

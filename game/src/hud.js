@@ -1,15 +1,5 @@
-// The HUD is plain DOM over the canvas: crisp in a screenshot, readable at a
-// glance, and never in the way. Three readings, all of them the twist:
-//   left  — relics recovered, vigil left, and how much standing stone is in sight
-//   right — the old corner SIGHT card, kept for the pause and win screens and
-//           hidden at play by sightmeter.js, which owns the big central meter
-//   floor — the named structure's integrity bar and the alarm line.
-//
-// The small card's count and arrow are still updated every frame so the two
-// readings can never disagree, even though only one of them is visible.
-//
-// Counts come from config rather than the markup, so raising the relic count or
-// the vigil cannot leave the HUD promising a number the run never reaches.
+// The HUD is plain DOM over the canvas: relics and vigil left, the named
+// structure's integrity bar, the alarm line and the screen-edge rot arrows.
 
 import { RELICS_TO_WIN, PLAYER } from './config.js';
 
@@ -56,7 +46,6 @@ export class Hud {
       heart.innerHTML = HEART_SVG;
       this.heartsEl.appendChild(heart);
     }
-    // The toast is the one line a player must not miss, so it is announced.
     this.toastEl.setAttribute('role', 'status');
     this.toastEl.setAttribute('aria-live', 'polite');
   }
@@ -85,7 +74,6 @@ export class Hud {
     for (let i = 0; i < hearts.length; i++) hearts[i].classList.toggle('empty', i >= state.hearts);
 
     const sight = state.sight;
-    // How much of the stone near the keeper is still standing — the ruin's health.
     const share = Math.round((sight.standing ?? 1) * 100);
     this.shareEl.textContent = `${share}%`;
     this.shareBar.style.width = `${share}%`;
@@ -140,8 +128,6 @@ export class Hud {
     }
   }
 
-  // Bearing of the nearest unseen rot, relative to where the keeper looks:
-  // 0 is dead ahead, +pi/2 hard right.
   _threatAngle(threat, yaw) {
     const dx = threat.x - this._playerX;
     const dz = threat.z - this._playerZ;

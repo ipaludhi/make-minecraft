@@ -1,20 +1,7 @@
-// The SIGHT meter: the twist, made the biggest thing on screen.
-//
-// The old HUD tucked the rule into a small corner card. A judge looking at one
-// screenshot could miss it, and a player in the first half-minute could too. So
-// this module replaces that card with a large, central reading:
-//
-//   a ring of the share of near stone still watched, a huge count of blocks
-//   rotting unseen, the crumbling count, the spoils bank, and a cold FROZEN
-//   banner the instant the keeper's gaze slams a decay clock shut.
-//
-// Around the frame, up to three arrows point at the nearest rot that is *not* on
-// screen — including rot behind the keeper — so turning around is always a
-// decision with a direction. The near-rot arrow is the one the arena's west wall
-// uses: the shortcut is behind you, and the arrow says so.
-//
-// All markup and CSS are created here; index.html only hides the old corner card.
-// That keeps the rest of the game wired exactly as it was.
+// The SIGHT meter: the twist made the biggest thing on screen — the watched
+// share, the count of blocks rotting unseen, the crumbling count, spoils, and a
+// FROZEN banner when the gaze slams a clock shut. Up to three arrows point at the
+// nearest rot that is off screen, including behind the keeper.
 
 const T = globalThis.THREE;
 const STYLE_ID = 'sightmeter-style';
@@ -384,7 +371,6 @@ export class SightMeter {
     }
   }
 
-  // The rot system calls this when a watched block's clock slams shut.
   pulseFreeze(count = 1) {
     this.freezeTimer = 1.15;
     this.frozenTotal += count;
@@ -416,8 +402,6 @@ export class SightMeter {
   }
 
   update(state, dt = 0) {
-    // A hidden meter owns no arrows: without this a shot or win screen keeps a
-    // stale threat arrow floating over a screen that is not about the ruin.
     if (!this.root.classList.contains('is-live')) {
       for (const arrow of this.arrows) {
         arrow.el.classList.remove('is-on');
@@ -501,9 +485,6 @@ export class SightMeter {
     this.updateArrows(sight);
   }
 
-  // Point each arrow at one of the nearest unseen rots. A threat that is already
-  // inside the frame gets no arrow; one that is behind the keeper is pinned to
-  // the left or right edge, so the instruction is always "turn".
   updateArrows(sight) {
     const threats = (sight.threats && sight.threats.length)
       ? sight.threats
@@ -533,7 +514,6 @@ export class SightMeter {
       let dy;
       let onScreen = false;
       if (camSpace.z > -0.15) {
-        // Behind the camera: shove it to the side it is actually on.
         dx = camSpace.x >= 0 ? 1 : -1;
         dy = camSpace.y > 1 ? 0.22 : -0.08;
       } else {

@@ -1,27 +1,7 @@
-// Rot, made loud.
-//
-// The rule already drained colour and dropped spores, but a judge looking at one
-// still frame could not tell a rotting block from a shaded one. This module is
-// the visual staging of the three stages:
-//
-//   stage 1  bright hairline cracks crawl over the stone;
-//   stage 2  the cracks stay, ember pulses breathe inside the block, grit falls;
-//   stage 3  a hot green pulse, a point light that follows the worst tumour, and
-//            a steady rain of dust and chips, so "this is about to fall" reads at
-//            a glance;
-//   collapse  a shock ring, a burst of chips and a bright flare;
-//   freeze    the moment the keeper looks back, a cold cyan shell snaps over the
-//             block and its decay clock slams shut.
-//
-// Everything is instanced (five billboard pools, one Points field, one Instanced
-// Mesh of chips) so the drama costs a handful of draw calls, not a hundred.
-// Textures are generated in-page and the pools are seeded, so a staged screenshot
-// is reproducible.
-//
-// With the faster rot clock this layer is what makes a look away legible in under
-// two seconds: the crack pool refills every tenth of a second, and stage-three
-// material emissive now breathes between half and one and a half, which is the
-// brightest thing in the ruin.
+// Rot, made loud: cracks at stage 1, ember pulses and grit at stage 2, a hot
+// green pulse and light at stage 3, a shock ring on collapse, and a cold cyan
+// shell when the keeper looks back. Everything is instanced so the drama costs a
+// handful of draw calls, and the pools are seeded for reproducible screenshots.
 
 import { smoothstep } from './random.js';
 
@@ -36,7 +16,6 @@ function makeCanvas(size) {
   return canvas;
 }
 
-// A jagged, hot crack: a wide soft glow under a white core.
 function crackTexture() {
   const size = 128;
   const canvas = makeCanvas(size);
@@ -90,7 +69,6 @@ function glowTexture(inner = 'rgba(226,255,200,1)', mid = 'rgba(140,255,88,0.55)
   return texture;
 }
 
-// A ring with a hot edge, used for freeze shells and collapse shocks.
 function ringTexture(core = 'rgba(220,255,255,1)') {
   const size = 128;
   const canvas = makeCanvas(size);
@@ -112,7 +90,6 @@ function ringTexture(core = 'rgba(220,255,255,1)') {
   return texture;
 }
 
-// A pool of camera-facing quads sharing one material and one draw call.
 class BillboardPool {
   constructor(scene, texture, capacity, color, opacity) {
     this.capacity = capacity;
@@ -157,7 +134,6 @@ class BillboardPool {
       if (count >= this.capacity) break;
       const age = 1 - item.life / item.maxLife;
       const grow = 1 + item.grow * age;
-      // A quick scale-out at the very end removes the sprite without a fade.
       const fade = smoothstep(0, 0.22, item.life / item.maxLife);
       this.dummy.position.set(item.x, item.y, item.z);
       this.dummy.quaternion.copy(camera.quaternion);
@@ -178,7 +154,6 @@ class BillboardPool {
   }
 }
 
-// Falling grit: its own Points field with gravity, so rot visibly sheds.
 class MoteField {
   constructor(scene, texture, capacity) {
     this.capacity = capacity;
@@ -251,9 +226,6 @@ class MoteField {
   }
 }
 
-// Chips thrown by a collapse: instanced boxes with gravity and the renderer's
-// block floor as a bouncer. Separate from the renderer's dust so a freeze shell
-// and a fall can overlap without stealing each other's budget.
 class ChipBurst {
   constructor(scene, capacity) {
     this.capacity = capacity;
@@ -377,8 +349,6 @@ export class RotEffects {
     return state / 4294967296;
   }
 
-  // Refreshed a few times a second rather than every frame: which blocks are
-  // crack-worthy does not change inside a single tick.
   resample(rot) {
     const camera = this.camera;
     const px = camera.position.x;
@@ -419,13 +389,9 @@ export class RotEffects {
     };
   }
 
-  // Called by the rot system when a watched block's clock slams shut. The cold
-  // shell is deliberately the opposite colour of the rot: cyan means held.
+  // Cyan means held: the opposite colour of the rot.
   freeze(block) {
     const point = this.facePoint(block, 0);
-    // Long enough to survive a shot scene's bake and still be in the still frame,
-    // and no bigger than the block: a shell the size of a wall reads as glare,
-    // not as the gaze holding one stone still.
     this.frozenRings.spawn(point.x, point.y, point.z, 1.05 + block.stage * 0.12, 1.2, 0.7, 0.8);
     this.frozenRings.spawn(point.x, point.y, point.z, 0.62, 0.9, 1.0, -0.9);
     this.iceGlows.spawn(point.x, point.y, point.z, 1.15, 0.9, 0.4);
@@ -440,9 +406,6 @@ export class RotEffects {
         0.9 + this.next() * 0.7,
       );
     }
-    // Cold light snaps on for a breath, next to the keeper's own gaze. Kept
-    // modest: the point light is close to the stone, and at full strength it
-    // painted the whole ring one flat green.
     this.light.intensity = Math.min(2.2, this.light.intensity + 0.8);
   }
 
@@ -462,7 +425,6 @@ export class RotEffects {
     }
   }
 
-  // A block has fallen: shock ring, chips, a cloud of spores and a light flash.
   collapse(block) {
     const y = block.y;
     this.shocks.spawn(block.x, y, block.z, 1.8, 0.75, 2.6, 0.4);
@@ -487,8 +449,6 @@ export class RotEffects {
     this.clock += dt;
     const camera = this.camera;
 
-    // Pulse the late-stage materials. This is the cheapest, loudest signal that
-    // a block is about to go: it breathes even in a still screenshot.
     for (const entry of this.materials) {
       if (entry.key.endsWith('3')) {
         entry.material.emissiveIntensity = 1.0 + Math.sin(this.clock * 6.4 + 0.9) * 0.5;
@@ -497,8 +457,6 @@ export class RotEffects {
       }
     }
 
-    // The rot light follows the nearest unseen tumour, so the horror has a
-    // direction even when it is behind the keeper.
     const threat = rot.summary.threat;
     if (threat && threat.distance < 26) {
       this.light.position.lerp(
@@ -515,7 +473,6 @@ export class RotEffects {
     } else {
       this.light.intensity = Math.max(0, this.light.intensity - dt * 4);
     }
-    // A hard ceiling: the green light is a signal, not a filter over the world.
     this.light.intensity = Math.min(2.0, this.light.intensity);
 
     this.sampleTimer += dt;
