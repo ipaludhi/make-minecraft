@@ -4,8 +4,8 @@
 
 import {
   STONE_STAGES, BRICK_STAGES, GROUND_COLOR, GROUND_DEEP, PATH_COLOR, RIDGE_COLOR,
-  DEBRIS_COLOR, ROT_GLOW, RELIC_COLOR, SKY_TOP, SKY_HORIZON, FOG_COLOR,
-  FOG_NEAR, FOG_FAR, COLORS,
+  DEBRIS_COLOR, ROT_GLOW, RELIC_COLOR, RELIC_CORE, BEACON_COLOR, SKY_TOP, SKY_HORIZON, FOG_COLOR,
+  FOG_NEAR, FOG_FAR, COLORS, LIGHT, BEACON,
 } from './config.js';
 import { makeRng, hash3, smoothstep } from './random.js';
 
@@ -186,7 +186,7 @@ export class Renderer {
     this.renderer.setPixelRatio(1);
     this.renderer.outputEncoding = T.sRGBEncoding;
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.88;
+    this.renderer.toneMappingExposure = LIGHT.exposure;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
 
@@ -226,9 +226,10 @@ export class Renderer {
   }
 
   _buildLights() {
-    this.scene.add(new T.HemisphereLight(0x9fb6c6, 0x2a2419, 0.46));
+    this.scene.add(new T.AmbientLight(0xdfe8ee, LIGHT.ambient));
+    this.scene.add(new T.HemisphereLight(LIGHT.hemisphereSky, LIGHT.hemisphereGround, LIGHT.hemisphere));
 
-    const sun = new T.DirectionalLight(0xffd3a0, 1.06);
+    const sun = new T.DirectionalLight(LIGHT.sunColor, LIGHT.sun);
     sun.position.set(-26, 44, 18);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -243,7 +244,7 @@ export class Renderer {
     this.scene.add(sun.target);
     this.sun = sun;
 
-    const fill = new T.DirectionalLight(0x6f8fa8, 0.24);
+    const fill = new T.DirectionalLight(LIGHT.fillColor, LIGHT.fill);
     fill.position.set(20, 14, -30);
     this.scene.add(fill);
   }
@@ -346,8 +347,28 @@ export class Renderer {
         depthWrite: false, blending: T.AdditiveBlending,
       }));
       sprite.scale.set(1.7, 1.7, 1);
-      group.add(core, shell, ring, sprite);
-      group.userData = { core, ring, baseY: relic.y, index };
+
+      // A shaft of light straight up from the relic: tall enough to clear the
+      // ruined walls, so every relic doubles as a waypoint on the skyline.
+      const beam = new T.Mesh(
+        new T.CylinderGeometry(BEACON.topRadius, BEACON.baseRadius, BEACON.height, 12, 1, true),
+        new T.MeshBasicMaterial({
+          color: lit(BEACON_COLOR), transparent: true, opacity: BEACON.opacity,
+          depthWrite: false, side: T.DoubleSide, fog: false,
+        }),
+      );
+      beam.position.y = BEACON.height / 2 - 1.0;
+      const spear = new T.Mesh(
+        new T.CylinderGeometry(0, BEACON.coreRadius, BEACON.coreHeight, 8, 1, true),
+        new T.MeshBasicMaterial({
+          color: lit(RELIC_CORE), transparent: true, opacity: BEACON.coreOpacity,
+          depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, fog: false,
+        }),
+      );
+      spear.position.y = BEACON.coreHeight / 2 - 0.3;
+
+      group.add(core, shell, ring, sprite, beam, spear);
+      group.userData = { core, ring, beam, spear, baseY: relic.y, index };
       this.scene.add(group);
       this.relicMeshes.push(group);
     });
@@ -547,6 +568,8 @@ export class Renderer {
       group.rotation.y += dt * 1.1;
       group.userData.ring.rotation.z += dt * 1.7;
       group.userData.core.material.emissiveIntensity = 1.25 + Math.sin(this.clock * 3 + i) * 0.22;
+      group.userData.beam.material.opacity = BEACON.opacity + Math.sin(this.clock * 1.6 + i) * 0.05;
+      group.userData.spear.material.opacity = BEACON.coreOpacity + Math.sin(this.clock * 2.4 + i) * 0.1;
     }
 
     if (this.altar) {

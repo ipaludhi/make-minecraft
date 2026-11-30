@@ -16,12 +16,39 @@ export const ROT_GLOW = 0xa6ff68;
 
 export const RELIC_COLOR = 0xffc46b;
 export const RELIC_CORE = 0xfff0c0;
+export const BEACON_COLOR = 0xffa64d;
 
-export const SKY_TOP = 0x1d3042;
-export const SKY_HORIZON = 0x8f9c94;
-export const FOG_COLOR = 0x45534f;
-export const FOG_NEAR = 24;
-export const FOG_FAR = 120;
+export const SKY_TOP = 0x2f4c66;
+export const SKY_HORIZON = 0xb8c2b6;
+export const FOG_COLOR = 0x6c7a72;
+export const FOG_NEAR = 38;
+export const FOG_FAR = 150;
+
+// The play scene is read at 300px: plenty of sky bounce and a warm key so the
+// masonry courses, not just the rot, come through.
+export const LIGHT = {
+  exposure: 0.92, // ACES exposure for the whole game
+  hemisphereSky: 0xc6d8e4,
+  hemisphereGround: 0x5c5140,
+  hemisphere: 0.58, // the main fill: sky above, warm bounce below
+  ambient: 0.14, // flat floor, so shadowed faces never go black
+  sun: 1.1, // the warm key, shadowed
+  sunColor: 0xffd9ab,
+  fill: 0.32, // cool bounce from the far ridge
+  fillColor: 0x86a5bd,
+};
+
+// Relics wear a shaft of light tall enough to clear the ruined walls, so the
+// errand reads as a place to go from anywhere on the plaza.
+export const BEACON = {
+  height: 15, // how far the shaft rises above its relic
+  baseRadius: 0.9,
+  topRadius: 0.3,
+  opacity: 0.4, // the warm body of the shaft
+  coreHeight: 7,
+  coreRadius: 0.17,
+  coreOpacity: 0.75,
+};
 
 // The one rule: decay only runs while the keeper cannot see the block.
 export const ROT = {

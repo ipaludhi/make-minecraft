@@ -127,65 +127,70 @@ export function applyShotScene(game, name) {
   if (name === 'cover' || name === 'play') {
     game.hud.showScreen('play');
     game.sightmeter.show(true);
-    pose(camera, 0.2, 1.85, 11.4, -1.5, 2.5, 4.6);
+    // Stand on the processional way: the plaza's north gate framed dead ahead,
+    // the relics' light shafts burning through it, and the gate's own stone
+    // already going.
+    pose(camera, 0.0, 2.8, 6.5, -1.5, 2.9, -8.0);
 
+    // The portal frame rots while the keeper looks past it: a ragged hole in the
+    // west pier, its neighbours deep in stage 2 and 3.
     for (const block of game.world.blocks) {
-      if (block.group !== 'rotring' || !block.solid) continue;
-      if (block.x === -2 && block.z === 8 && block.y >= 2) breakBlock(block, 14);
-      if (block.y === 5 && block.z === 5 && Math.abs(block.x) === 0) breakBlock(block, 16);
+      if (!block.solid) continue;
+      if (block.z !== -3) continue;
+      if (block.x === -2 && block.y === 5) breakBlock(block, 8);
     }
-    stageAround(game, -4, 8, 2.2, 3);
-    stageAround(game, 0, 14, 4.6, 3);
-    stageBlocks(game, (block) => block.group === 'rotring' && block.y >= 3 && block.z <= 6, 2);
-    stageBlocks(game, (block) => block.group === 'rotring' && block.x === -4, 3);
-    stageBlocks(game, (block) => block.group === 'rotring' && block.x === 4 && block.z < 12, 1);
-    stageBlocks(game, (block) => block.group === 'rotring' && block.x === 4 && block.z >= 12, 2);
+    stageBlocks(game, (block) => block.group === 'ring' && block.z <= -2, 2);
+    stageBlocks(game, (block) => block.group === 'ring' && block.x === -2, 3);
+    stageBlocks(game, (block) => block.group === 'ring' && block.z === -2, 1);
+    stageAround(game, -5, 1, 1.6, 2);
+    stageAround(game, 5, 1, 1.6, 2);
+    stageAround(game, -10, 9, 2.4, 1);
 
-    const frozen = findBlock(game, (block) => block.x === 2 && block.z === 5 && block.y === 3);
+    const frozen = findBlock(game, (block) => block.x === 2 && block.z === -3 && block.y === 3);
     if (frozen) {
       frozen.stage = 3;
-      frozen.decay = ROT.stage3 + 0.4;
+      frozen.decay = ROT.stage3 + 0.5;
       game.rotfx.freeze(frozen);
       game.rotfx.stage(frozen);
-      game.sightmeter.pulseFreeze(3);
+      game.sightmeter.pulseFreeze(2);
     }
 
-    game.loot.spawnBurst(-2, 1.6, 8, 7, 16, 1.5);
-    game.loot.spawnBurst(-3.4, 1.3, 10.5, 4, 12, 1.2);
+    game.loot.spawnBurst(-1.2, 1.4, -2.2, 3, 16, 1.5);
+    game.loot.spawnBurst(1.4, 1.2, 0.4, 2, 12, 1.2);
     game.loot.score = 418;
     game.loot.combo = 3;
 
     game.renderer.debrisHold = true;
-    dustAt(game, rng, -2, 1.4, 8, 3.4, 34);
-    dustAt(game, rng, 0, 3, 5, 3.6, 24);
+    dustAt(game, rng, -2, 3.6, -3, 2.6, 24);
+    dustAt(game, rng, 1.2, 1.6, 0.6, 3.0, 16);
     settle(game);
     game.renderer.setAltarProgress(1);
     game.relicCount = 1;
     game.player.hearts = 3;
-    game.player.pos.x = 0.2;
-    game.player.pos.z = 11.4;
+    game.player.pos.x = 0.0;
+    game.player.pos.z = 6.5;
     report(game, {
       relics: 1,
       hearts: 3,
       yaw: camera.rotation.y,
-      warning: 'THE BEGGAR RING IS GIVING WAY — LOOK AT IT',
+      warning: 'THE PLAZA GATE IS GIVING WAY — LOOK AT IT',
       sight: {
-        decaying: 47,
-        crumbling: 18,
-        watched: 96,
-        unseen: 61,
-        standing: 0.72,
-        threat: { x: -2, y: 1.6, z: 8, distance: 3.4, stage: 3 },
+        decaying: 51,
+        crumbling: 16,
+        watched: 118,
+        unseen: 74,
+        standing: 0.71,
+        threat: { x: -2, y: 3.5, z: -3, distance: 7.5, stage: 3 },
         threats: [
-          { x: -2, y: 1.6, z: 8, distance: 3.4, stage: 3 },
-          { x: 0, y: 3, z: 14, distance: 2.8, stage: 3 },
-          { x: -4, y: 2, z: 9, distance: 4.9, stage: 3 },
+          { x: -2, y: 3.5, z: -3, distance: 7.5, stage: 3 },
+          { x: 2, y: 3.5, z: -3, distance: 7.8, stage: 3 },
+          { x: -5, y: 2.0, z: 1, distance: 6.4, stage: 2 },
         ],
-        groupId: 'rotring',
-        groupName: 'The Beggar Ring',
-        integrity: 0.66,
-        active: 47,
-        worst: 150,
+        groupId: 'ring',
+        groupName: 'The Plaza Ring',
+        integrity: 0.71,
+        active: 51,
+        worst: 152,
       },
     });
     queueReady(10);
